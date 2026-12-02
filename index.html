@@ -660,7 +660,11 @@ function openTagModal(singleId){
   document.getElementById('tagPick').innerHTML=state.customTags.map(t=>'<button class="qt" data-t="'+esc(t)+'" onclick="pickTag(\''+esc(t)+'\')">'+esc(t)+'</button>').join('');
   document.getElementById('tagModal').classList.add('show');
 }
-function closeTagModal(){ document.getElementById('lightbox').classList.remove('show'); document.getElementById('tagModal').classList.remove('show'); }
+function closeTagModal(){
+  const lb=document.getElementById('lightbox'); if(lb) lb.classList.remove('show');
+  const hz=document.getElementById('hoverZoom'); if(hz) hz.classList.remove('show');
+  const md=document.getElementById('tagModal'); if(md) md.classList.remove('show');
+}
 function pickTag(t){
   if(state.modalPicked.has(t)) state.modalPicked.delete(t); else state.modalPicked.add(t);
   document.querySelectorAll('#tagPick .qt').forEach(b=>b.classList.toggle('on',state.modalPicked.has(b.dataset.t)));
