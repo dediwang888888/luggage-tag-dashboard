@@ -97,6 +97,9 @@ tbody tr:hover{background:#f8faff}
 tbody tr.sel{background:var(--primary-soft)}
 td .ttl{display:block;line-height:1.35;max-height:2.7em;overflow:hidden}
 td .kw{font-size:10px;color:var(--muted);margin-top:2px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+td .idcell{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#5b6472;word-break:break-all;line-height:1.3}
+td a.ttl{text-decoration:none}
+td a.ttl:hover{text-decoration:underline;color:var(--primary)}
 .thumb{width:52px;height:52px;object-fit:cover;border-radius:7px;border:1px solid var(--line);display:block;background:#fafbfc;transition:.15s}
 .thumb:hover{transform:scale(1.05);border-color:var(--primary);cursor:zoom-in;box-shadow:0 4px 12px rgba(0,0,0,.15)}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -251,8 +254,8 @@ input[type=checkbox]{accent-color:var(--primary);cursor:pointer;width:14px;heigh
       <div class="tablewrap">
         <table id="mainTable">
           <colgroup>
-            <col style="width:38px"><col style="width:64px"><col style="width:270px">
-            <col style="width:118px"><col style="width:66px"><col style="width:62px">
+            <col style="width:38px"><col style="width:64px"><col style="width:250px">
+            <col style="width:112px"><col style="width:112px"><col style="width:66px"><col style="width:62px">
             <col style="width:64px"><col style="width:96px"><col style="width:96px">
             <col style="width:104px"><col style="width:82px"><col style="width:150px">
             <col style="width:62px">
@@ -526,6 +529,7 @@ function setFilter(k,v){ state.f[k]=v; renderTable(); }
 /* ===== 排序 ===== */
 const COLS=[
   {k:'_sel',n:'',s:false},{k:'img',n:'图片',s:false},{k:'name',n:'商品名称',s:false},
+  {k:'id',n:'商品ID',s:false},
   {k:'shop',n:'店铺名称',s:false},{k:'shopType',n:'店铺类型',s:false},
   {k:'rank',n:'排名',s:true},{k:'trend',n:'趋势',s:true},
   {k:'sales',n:'月销量',s:true},{k:'visitors',n:'月访客',s:true},
@@ -594,6 +598,7 @@ function productCells(p,opts){
     : '<span class="ttl" title="'+esc(p.name)+'">'+esc(p.name)+'</span>'+(p.kw?'<span class="kw">关键词：'+esc(p.kw)+'</span>':'');
   return '<td>'+img+'</td>'+
     '<td>'+nameCell+'</td>'+
+    '<td><span class="idcell" title="商品ID：'+esc(p.id)+'">'+esc(p.id)+'</span></td>'+
     '<td><span title="'+esc(p.shop)+'">'+esc(p.shop)+'</span></td>'+
     '<td><span class="shopbadge '+(p.shopType==='天猫'?'tmall':'taobao')+'">'+esc(p.shopType)+'</span></td>'+
     '<td>'+rk+'</td>'+
@@ -617,7 +622,7 @@ function renderTable(){
     const isSel=state.selected.has(p.id);
     return '<tr'+(isSel?' class="sel"':'')+'>'+
       '<td><input type="checkbox" '+(isSel?'checked':'')+' onchange="toggleSel(\''+esc(p.id)+'\',this.checked)"></td>'+
-      productCells(p,{tagRemovable:true,opBtn:true})+
+      productCells(p,{nameLink:true,tagRemovable:true,opBtn:true})+
     '</tr>';
   }).join('');
 }
@@ -771,7 +776,7 @@ function renderAnalysis(){
 
   // 需求4: 明细列与产品明细完全一致（复用 productCells）+ 商品名可跳转 + 需求3两个占比列
   const head='<tr>'+
-    ['图片','商品名称','店铺名称','店铺类型','排名','趋势','月销量','月访客','预估销售额','客单价','标签']
+    ['图片','商品名称','商品ID','店铺名称','店铺类型','排名','趋势','月销量','月访客','预估销售额','客单价','标签']
       .map(n=>'<th>'+n+'</th>').join('')+
     '<th class="num">占市场销量</th><th class="num">占所选销量</th></tr>';
   const rows=sorted.map(p=>{
