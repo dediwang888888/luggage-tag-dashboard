@@ -78,6 +78,15 @@ button{cursor:pointer}
 .btn.sm{padding:4px 9px;font-size:11px;border-radius:6px}
 .btn.ghost{background:transparent}
 .btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.fuzzy{border-color:#7c5cff;color:#7c5cff;background:#f4f0ff}
+.btn.fuzzy:hover{background:#ece5ff}
+.btn.fuzzy.on{background:linear-gradient(135deg,#7c5cff,#5b3fd6);border-color:#7c5cff;color:#fff}
+.fuzzyhint{display:block;margin-top:10px;padding:9px 12px;background:linear-gradient(90deg,#f4f0ff,#faf8ff);border:1px solid #e0d8ff;border-left:3px solid #7c5cff;border-radius:8px;font-size:12px;color:#4a3f70;line-height:1.7}
+.fuzzyhint .fh-ico{font-size:14px}
+.fuzzyhint b{color:#5b3fd6}
+.fh-word{display:inline-block;background:#fff;border:1px solid #ddd3ff;color:#6b4fd8;border-radius:5px;padding:1px 7px;margin:2px 3px 0 0;font-size:11px}
+.fh-sum{display:block;margin-top:5px;color:#6f6790;font-size:11px}
+.fuzzyhit{display:inline-block;margin-left:5px;background:#efeaff;color:#6b4fd8;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;cursor:help;vertical-align:middle}
 
 /* ===== Filters ===== */
 .filters{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
@@ -230,14 +239,16 @@ input[type=checkbox]{accent-color:var(--primary);cursor:pointer;width:14px;heigh
         <div class="searchrow">
           <div class="searchbox">
             <span class="ico">🔍</span>
-            <input id="searchInput" placeholder="例如输入：儿童 —— 下方只展示标题含「儿童」的产品" oninput="onSearch(this.value)">
+            <input id="searchInput" placeholder="支持泛搜索：输入「动物」自动呈现狗/猫/宠物等产品；也可搜标题/店铺/关键词/ID" oninput="onSearch(this.value)">
           </div>
+          <button class="btn fuzzy" id="fuzzyBtn" onclick="toggleFuzzy()">🧠 泛搜索 开</button>
           <button class="btn" onclick="clearSearch()">清除搜索</button>
           <button class="btn acc" id="quickTagBtn" onclick="quickTagSearch()" disabled>⚡ 快速打标搜索词</button>
           <button class="btn pri" id="batchTagBtn" onclick="openTagModal()" disabled>🏷 批量打标选中项</button>
         </div>
+        <div class="fuzzyhint" id="fuzzyHint" style="display:none"></div>
         <div class="quicktags" id="quickTags"></div>
-        <div class="hint" style="margin-top:9px">💡 上方为标题词根 Top50（按出现频次，角标为次数）：点击=按该词搜索；输入搜索词后点「⚡快速打标」= 把该词直接打标到所有搜索结果；勾选产品可批量打标。所有打标自动保存至浏览器本地缓存。</div>
+        <div class="hint" style="margin-top:9px">💡 默认开启 🧠<b>语义泛搜索</b>：搜「动物」会自动带出狗/猫/宠物等相关产品，非字面命中的结果在名称后标 <b>≈词</b>；点按钮可切回精确匹配。上方为标题词根 Top50（角标为出现次数）：点击=按该词搜索；点「⚡快速打标」= 把搜索词打标到全部结果；勾选产品可批量打标。打标自动保存至浏览器本地缓存。</div>
       </div>
     </div>
 
@@ -403,6 +414,7 @@ let DATA = buildData(RAW);
 /* ===== 状态 ===== */
 const state={
   q:'',
+  fuzzy:true,               // 泛搜索开关（默认开）：搜"动物"自动带出"狗/猫"等
   f:{shopType:'',sales:'',visitors:'',rank:'',tag:'',revenue:''},
   sortKey:'rank', sortDir:1,
   selected:new Set(),
@@ -572,13 +584,69 @@ function sortBy(k){
   renderHead(); renderTable();
 }
 
+/* ===== 泛搜索：中文概念词库 =====
+   搜"动物"→自动带出 狗/猫/宠物 等产品；纯前端离线可用。
+   结构：概念 -> 同义/相关词数组。命中搜索词时，用整组词去扩展匹配。
+   也可在 DASH_META.fuzzyDict 注入自定义词库覆盖/补充。 */
+const CONCEPT_DICT={
+  '动物':['动物','宠物','狗','猫','小狗','小猫','狗狗','猫咪','犬','宠物狗','宠物猫','兔子','小兔','仓鼠','熊','小熊','熊猫','狐狸','卡通动物','萌宠'],
+  '宠物':['宠物','狗','猫','小狗','小猫','狗狗','猫咪','宠物用品','宠物包','宠物窝','兔','仓鼠','鸟','鱼'],
+  '儿童':['儿童','小孩','孩子','宝宝','婴儿','幼儿','学生','少儿','小朋友','童','亲子','母婴','幼儿园'],
+  '箱包':['箱包','行李箱','旅行箱','拉杆箱','登机箱','密码箱','箱子','旅行包','手提箱','旅行袋','皮箱'],
+  '旅行':['旅行','旅游','出行','出差','度假','旅行箱','登机','行李','旅途','出游'],
+  '收纳':['收纳','整理','收纳包','收纳袋','收纳箱','化妆包','洗漱包','整理袋','分装','手提袋'],
+  '化妆':['化妆','美妆','彩妆','化妆品','化妆包','化妆箱','梳妆','美容','护肤品','洗漱'],
+  '礼品':['礼品','礼物','送礼','生日','节日','礼盒','伴手礼','圣诞','情人节','礼袋'],
+  '防水':['防水','防泼水','泼水','雨','雨天','防水面料','防雨'],
+  '大容量':['大容量','容量大','超大','加厚','多层','多隔层','能装','宽敞','大号'],
+  '轻便':['轻便','便携','轻巧','折叠','小巧','迷你','轻量','超轻'],
+  '静音':['静音','万向轮','滚轮','轮子','顺滑','耐磨轮'],
+  '皮革':['皮革','真皮','牛皮','pu','PU','pu皮','皮质','仿皮','皮面'],
+  '卡通':['卡通','可爱','萌','动漫','印花','图案','小熊','小猫','小狗'],
+  '商务':['商务','办公','职业','通勤','上班','男士','女士'],
+  '学生':['学生','校园','学院','书包','双肩','小学生','中学生','大学生']
+};
+function getFuzzyDict(){
+  const d=Object.assign({},CONCEPT_DICT);
+  const custom=(curMeta().fuzzyDict)||{};
+  Object.keys(custom).forEach(k=>{ d[k]=(d[k]||[]).concat(custom[k]||[]); });
+  return d;
+}
+// 返回 {terms:[匹配词...], concepts:[命中概念...]}
+function expandQuery(q){
+  q=(q||'').trim().toLowerCase();
+  if(!q) return {terms:[],concepts:[]};
+  const terms=new Set([q]), concepts=[];
+  const dict=getFuzzyDict();
+  for(const c in dict){
+    const words=dict[c];
+    // 搜索词命中概念名本身，或命中词库中某词（含被某词包含/包含某词）
+    let hit=false;
+    for(const w of words){
+      const lw=String(w).toLowerCase();
+      if(lw===q || lw.includes(q) || q.includes(lw)){ hit=true; break; }
+    }
+    if(c.toLowerCase().includes(q)||q.includes(c.toLowerCase())) hit=true;
+    if(hit){ concepts.push(c); words.forEach(w=>terms.add(String(w).toLowerCase())); }
+  }
+  return {terms:[...terms],concepts};
+}
+
 /* ===== 过滤+排序 ===== */
 function getFiltered(){
   const q=state.q.toLowerCase();
+  const ex=state.fuzzy?expandQuery(state.q):{terms:q?[q]:[],concepts:[]};
   let list=DATA.filter(p=>{
     if(q){
       const hay=(p.name+' '+p.shop+' '+p.kw+' '+p.id).toLowerCase();
-      if(!hay.includes(q)) return false;
+      // 字面命中 或 概念扩展命中
+      let ok=hay.includes(q);
+      if(!ok && state.fuzzy){
+        for(const t of ex.terms){ if(t&&hay.includes(t)){ ok=true; p._hitWord=t; break; } }
+      }
+      if(!ok) return false;
+      if(ok && !hay.includes(q)){ p._fuzzy=true; }
+      if(hay.includes(q)){ p._fuzzy=false; }
     }
     const f=state.f;
     if(f.shopType&&p.shopType!==f.shopType) return false;
@@ -615,9 +683,10 @@ function productCells(p,opts){
   const rk='<span class="rankbadge'+(p.rank<=3?' top3':(p.rank<=10?' top10':''))+'">'+p.rank+'</span>';
   const tags=p.tags.length?p.tags.map(t=>'<span class="tagchip">'+esc(t)+(opts.tagRemovable?'<span class="x" onclick="removeOneTag(\''+esc(p.id)+'\',\''+esc(t)+'\')">×</span>':'')+'</span>').join(''):'<span class="notag">未打标</span>';
   const img='<img class="thumb" src="images/'+esc(p.id)+'.webp" data-url="'+esc(p.imgUrl)+'" loading="lazy" onerror="imgFallback(this)" onmouseenter="showZoom(this,\''+esc(p.id)+'\')" onmouseleave="hideZoom()" onmousemove="moveZoom(event)" title="悬停查看大图">';
-  const nameCell=opts.nameLink
-    ? '<a class="ttl" href="'+esc(p.link)+'" target="_blank" rel="noopener" title="'+esc(p.name)+'（点击跳转淘宝）" style="color:var(--primary)">'+esc(p.name)+'</a>'+(p.kw?'<span class="kw">关键词：'+esc(p.kw)+'</span>':'')
-    : '<span class="ttl" title="'+esc(p.name)+'">'+esc(p.name)+'</span>'+(p.kw?'<span class="kw">关键词：'+esc(p.kw)+'</span>':'');
+  const fuzzyMark=(state.fuzzy&&p._fuzzy&&p._hitWord)?'<span class="fuzzyhit" title="泛搜索命中：标题/店铺含相关词「'+esc(p._hitWord)+'」">≈'+esc(p._hitWord)+'</span>':'';
+  const nameCell=(opts.nameLink
+    ? '<a class="ttl" href="'+esc(p.link)+'" target="_blank" rel="noopener" title="'+esc(p.name)+'（点击跳转淘宝）" style="color:var(--primary)">'+esc(p.name)+'</a>'
+    : '<span class="ttl" title="'+esc(p.name)+'">'+esc(p.name)+'</span>')+fuzzyMark+(p.kw?'<span class="kw">关键词：'+esc(p.kw)+'</span>':'');
   return '<td>'+img+'</td>'+
     '<td>'+nameCell+'</td>'+
     '<td><span class="idcell" title="商品ID：'+esc(p.id)+'">'+esc(p.id)+'</span></td>'+
@@ -632,6 +701,33 @@ function productCells(p,opts){
     '<td>'+tags+'</td>'+
     (opts.opBtn?'<td><button class="mini-btn" onclick="openTagModal(\''+esc(p.id)+'\')">打标</button></td>':'');
 }
+// 泛搜索开关切换
+function toggleFuzzy(){
+  state.fuzzy=!state.fuzzy;
+  try{ localStorage.setItem('market_fuzzy_on',state.fuzzy?'1':'0'); }catch(e){}
+  renderFuzzyBtn();
+  renderQuickTags(); renderTable();
+}
+function renderFuzzyBtn(){
+  const b=document.getElementById('fuzzyBtn'); if(!b) return;
+  b.classList.toggle('on',state.fuzzy);
+  b.innerHTML=state.fuzzy?'🧠 泛搜索 开':'🔍 泛搜索 关';
+  b.title=state.fuzzy?'已开启语义泛搜索：搜"动物"会自动带出狗/猫/宠物等产品':'当前为精确匹配，点击开启语义泛搜索';
+}
+// 渲染语义扩展提示条
+function renderFuzzyHint(list){
+  const el=document.getElementById('fuzzyHint'); if(!el) return;
+  const q=state.q.trim();
+  if(!q||!state.fuzzy){ el.innerHTML=''; el.style.display='none'; return; }
+  const ex=expandQuery(q);
+  if(!ex.concepts.length){ el.innerHTML=''; el.style.display='none'; return; }
+  const fuzzyCnt=list.filter(p=>p._fuzzy).length;
+  const words=[...new Set(ex.terms.filter(t=>t!==q.toLowerCase()))].slice(0,18);
+  el.style.display='block';
+  el.innerHTML='<span class="fh-ico">🧠</span> 语义泛搜索：「<b>'+esc(q)+'</b>」已关联概念 <b>'+esc(ex.concepts.join('、'))+'</b>，'+
+    '自动扩展 '+words.length+' 个相关词：'+words.map(w=>'<span class="fh-word">'+esc(w)+'</span>').join('')+
+    '<span class="fh-sum">共 <b>'+list.length+'</b> 条结果，其中 <b>'+fuzzyCnt+'</b> 条由相关词命中（名称后标 ≈）</span>';
+}
 function renderTable(){
   const list=getFiltered();
   document.getElementById('showCnt').textContent=list.length;
@@ -640,6 +736,7 @@ function renderTable(){
   document.getElementById('batchTagBtn').disabled=state.selected.size===0;
   const tb=document.getElementById('tbody');
   document.getElementById('emptyMsg').style.display=list.length?'none':'block';
+  renderFuzzyHint(list);
   tb.innerHTML=list.map(p=>{
     const isSel=state.selected.has(p.id);
     return '<tr'+(isSel?' class="sel"':'')+'>'+
@@ -860,12 +957,14 @@ function switchCategory(key){
 
 /* ===== 初始化 ===== */
 (function init(){
+  try{ const f=localStorage.getItem('market_fuzzy_on'); if(f==='0') state.fuzzy=false; }catch(e){}
   loadLS();                                          // 词根+localStorage(当前类目)
   if(DATASET_KEYS.length>=2){
     const h1=document.querySelector('.hero h1'); if(h1) h1.textContent='📦 '+catLabel()+' · 打标与分析看板';
     document.title=catLabel()+' · 打标与分析看板';
   }
   renderCatBar();
+  renderFuzzyBtn();
   renderStats(); renderQuickTags(); renderFilters(); renderHead(); renderTable();
   updateQuickTagBtn();
   // 显示本地缓存真实状态与时间
